@@ -74,8 +74,37 @@ final class TerminalRenderer {
    */
   public void render(TerminalEmulator mEmulator, Canvas canvas, int topRow,
                      int selectionY1, int selectionY2, int selectionX1, int selectionX2) {
+    renderRange(mEmulator, canvas, topRow,
+        topRow + mEmulator.mRows,
+        mFontLineSpacingAndAscent,
+        selectionY1, selectionY2,
+        selectionX1, selectionX2, true);
+  }
+
+  public void renderSingleRow(
+      TerminalEmulator emulator,
+      Canvas canvas,
+      int row,
+      float rowBottom) {
+
+    renderRange(emulator, canvas, row, row + 1,
+        rowBottom - mFontLineSpacing,
+        -1, -1, -1, -1, false);
+  }
+
+  private void renderRange(
+      TerminalEmulator mEmulator,
+      Canvas canvas,
+      int topRow,
+      int endRow,
+      float initialHeightOffset,
+      int selectionY1,
+      int selectionY2,
+      int selectionX1,
+      int selectionX2,
+      boolean clearBackground) {
+
     final boolean reverseVideo = mEmulator.isReverseVideo();
-    final int endRow = topRow + mEmulator.mRows;
     final int columns = mEmulator.mColumns;
     final int cursorCol = mEmulator.getCursorCol();
     final int cursorRow = mEmulator.getCursorRow();
@@ -84,10 +113,10 @@ final class TerminalRenderer {
     final int[] palette = mEmulator.mColors.mCurrentColors;
     final int cursorShape = mEmulator.getCursorStyle();
 
-    if (reverseVideo)
+    if (reverseVideo && clearBackground)
       canvas.drawColor(palette[TextStyle.COLOR_INDEX_FOREGROUND], PorterDuff.Mode.SRC);
 
-    float heightOffset = mFontLineSpacingAndAscent;
+    float heightOffset = initialHeightOffset;
     for (int row = topRow; row < endRow; row++) {
       heightOffset += mFontLineSpacing;
 

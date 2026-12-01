@@ -137,7 +137,53 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
     }
   }
 
+  private var watchMoreKeysExpanded = false
+
+  private fun updateWatchControlRows() {
+    val built = builtinKeys.toList()
+    val custom = userKeys.toList()
+
+    removeAllViews()
+    buttonBars.clear()
+
+    val lower = listOf(built[0], built[11], built[6])
+
+    val middle = listOf(
+      built[1], built[2], built[3],
+      built[4], built[5]
+    )
+
+    val upper = listOf(
+      built[7], built[8], built[9], built[10]
+    ) + custom.take(1) + listOf(built[12])
+
+    val rows = listOf(lower, middle, upper) +
+      custom.drop(1).chunked(5)
+
+    rows.forEachIndexed { index, buttons ->
+      val bar = createNewButtonBar()
+
+      buttons.forEach { button ->
+        addKeyButton(bar, button)
+      }
+
+      bar.visibility =
+        if (index < 3 || watchMoreKeysExpanded)
+          View.VISIBLE
+        else View.GONE
+
+      buttonBars.add(bar)
+    }
+
+    updateButtonBars()
+  }
+
   fun updateButtons() {
+    if (iswatch && builtinKeys.size == 13) {
+      updateWatchControlRows()
+      return
+    }
+
     buttonBars.forEach { it.removeAllViews() }
 
     var targetButtonBarIndex = 0
@@ -156,6 +202,21 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
   }
 
   private fun expandButtonPanel(forceSetExpanded: Boolean? = null) {
+    if (iswatch && builtinKeys.size == 13) {
+      watchMoreKeysExpanded =
+        forceSetExpanded ?: !watchMoreKeysExpanded
+
+      buttonBars.forEachIndexed { index, bar ->
+        bar.visibility =
+          if (index < 3 || watchMoreKeysExpanded)
+            View.VISIBLE
+          else View.GONE
+      }
+
+      requestLayout()
+      return
+    }
+
     if (buttonBars.size <= 2) {
       return
     }
@@ -167,6 +228,67 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
     IntRange(USER_KEYS_BUTTON_LINE_START, buttonBars.size - 1)
       .map { buttonBars[it] }
       .forEach { it.visibility = visibility }
+  }
+
+  private fun watchDp(value: Float): Int {
+    return (value * resources.displayMetrics.density + 0.5f).toInt()
+  }
+
+  override fun onLayout(
+    changed: Boolean,
+    l: Int, t: Int, r: Int, b: Int
+  ) {
+    super.onLayout(changed, l, t, r, b)
+
+    if (iswatch && resources.configuration.isScreenRound) {
+      post { fitWatchButtonBars() }
+    }
+  }
+
+  private fun fitWatchButtonBars() {
+    if (!isAttachedToWindow) return
+
+    val wm = context.getSystemService(
+      Context.WINDOW_SERVICE
+    ) as? android.view.WindowManager ?: return
+
+    val display = android.graphics.Point()
+    wm.defaultDisplay.getRealSize(display)
+
+    val cx = display.x / 2.0
+    val cy = display.y / 2.0
+    val radius = minOf(display.x, display.y) / 2.0 - watchDp(8f)
+
+    for (i in 0 until childCount) {
+      val bar = getChildAt(i) as? LinearLayout ?: continue
+
+      if (bar.visibility != View.VISIBLE || bar.width <= 0)
+        continue
+
+      val location = IntArray(2)
+      bar.getLocationOnScreen(location)
+
+      val distance = maxOf(
+        kotlin.math.abs(location[1] - cy),
+        kotlin.math.abs(location[1] + bar.height - cy)
+      )
+
+      val half = kotlin.math.sqrt(
+        maxOf(0.0, radius * radius - distance * distance)
+      )
+
+      val left = kotlin.math.ceil(
+        cx - half - location[0]
+      ).toInt().coerceIn(0, bar.width / 2)
+
+      val right = kotlin.math.ceil(
+        location[0] + bar.width - cx - half
+      ).toInt().coerceIn(0, bar.width / 2)
+
+      if (bar.paddingLeft != left || bar.paddingRight != right) {
+        bar.setPadding(left, 0, right, 0)
+      }
+    }
   }
 
   private fun createNewButtonBar(): LinearLayout {
@@ -183,9 +305,14 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
 
     layoutParams.setMargins(0, 0, 0, 0)
     line.setPadding(0, 0, 0, 0)
-    line.gravity = Gravity.START
+    line.gravity = if (iswatch) Gravity.CENTER else Gravity.START
     line.orientation = LinearLayout.HORIZONTAL
-    line.layoutParams = layoutParams
+    line.layoutParams = if (iswatch) {
+      LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        watchDp(25f)
+      )
+    } else layoutParams
     return line
   }
 
@@ -213,7 +340,21 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
     param.height = context.resources.getDimensionPixelSize(R.dimen.eks_height)
     param.setMargins(0, 0, 0, 0)
 
-    outerButton.layoutParams = param
+    outerButton.layoutParams = if (iswatch) {
+      LinearLayout.LayoutParams(0, watchDp(25f), 1f)
+    } else param
+
+    if (iswatch) {
+      outerButton.minimumWidth = 0
+      outerButton.minimumHeight = 0
+      outerButton.minWidth = 0
+      outerButton.minHeight = 0
+      outerButton.gravity = Gravity.CENTER
+      outerButton.includeFontPadding = false
+      outerButton.setTextSize(
+        android.util.TypedValue.COMPLEX_UNIT_SP, 10f
+      )
+    }
     outerButton.maxLines = 1
     outerButton.typeface = typeface
     outerButton.text = extraButton.displayText
@@ -237,7 +378,11 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
       addBuiltinKey(ARROW_DOWN)
       addBuiltinKey(ARROW_RIGHT)
       addBuiltinKey(TAB)
-      addBuiltinKey(ALT)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        addBuiltinKey(EXPAND_BUTTONS)
+      } else {
+        addBuiltinKey(SLASH)
+      }
     } else {
       addBuiltinKey(CTRL)
       addBuiltinKey(TAB)
@@ -250,11 +395,12 @@ class ExtraKeysView(context: Context, attrs: AttributeSet) : LinearLayout(contex
     // First Row
     if (iswatch) {
       addBuiltinKey(PAGE_UP)
-      addBuiltinKey(CTRL)
+      addBuiltinKey(ALT)
       addBuiltinKey(ENTER)
       addBuiltinKey(ARROW_UP)
       addBuiltinKey(TOGGLE_IME)
-      //addBuiltinKey(ESC)
+      addBuiltinKey(CTRL)
+      return
     } else {
       addBuiltinKey(ESC)
       addBuiltinKey(ALT)

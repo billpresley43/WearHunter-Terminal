@@ -159,6 +159,24 @@ public final class TerminalView extends View {
         requestFocus();
         if (!mEmulator.isMouseTrackingActive()) {
           if (!e.isFromSource(InputDevice.SOURCE_MOUSE)) {
+            android.content.Context owner = getContext();
+
+            while (owner instanceof android.content.ContextWrapper) {
+              if (owner instanceof com.offsec.nhterm.ui.term.NeoTermActivity) {
+                if (((com.offsec.nhterm.ui.term.NeoTermActivity) owner)
+                    .openEmbeddedWearKeyboardFromTap(TerminalView.this)) {
+                  return true;
+                }
+                break;
+              }
+
+              android.content.Context parent =
+                  ((android.content.ContextWrapper) owner).getBaseContext();
+
+              if (parent == owner) break;
+              owner = parent;
+            }
+
             mClient.onSingleTapUp(e);
             return true;
           }
@@ -991,11 +1009,67 @@ public final class TerminalView extends View {
     }
   }
 
+  private final CircularTerminalRenderer circularRenderer =
+      new CircularTerminalRenderer();
+
+  private String lastWearRenderMode = null;
+
+  private boolean renderCircularWatch(Canvas canvas) {
+
+    if (android.os.Build.VERSION.SDK_INT < 23) return false;
+
+    if (!getResources().getConfiguration().isScreenRound())
+      return false;
+
+    if (mIsSelectingText || mEmulator.isMouseTrackingActive()
+        || mEmulator.isReverseVideo())
+      return false;
+
+    android.view.WindowManager wm =
+        (android.view.WindowManager) getContext()
+            .getSystemService(android.content.Context.WINDOW_SERVICE);
+
+    if (wm == null) return false;
+
+    android.graphics.Point display = new android.graphics.Point();
+    wm.getDefaultDisplay().getRealSize(display);
+
+    int[] location = new int[2];
+    getLocationOnScreen(location);
+
+    float padding = 4f * getResources().getDisplayMetrics().density;
+
+    CircularTerminalGeometry geometry =
+        new CircularTerminalGeometry(
+            display.x / 2f - location[0],
+            display.y / 2f - location[1],
+            Math.min(display.x, display.y) / 2f,
+            padding);
+
+    return circularRenderer.render(
+        mEmulator, mRenderer, canvas, mTopRow,
+        getWidth(), getHeight(), geometry);
+  }
+
   @Override
   protected void onDraw(Canvas canvas) {
     if (mEmulator == null) {
       canvas.drawColor(0XFF000000);
     } else {
+      boolean circular = renderCircularWatch(canvas);
+
+      String mode = circular ? "CIRCULAR" : "RECTANGULAR";
+
+      if (!mode.equals(lastWearRenderMode)) {
+        android.util.Log.d("WearHunterRender",
+            "MODE=" + mode + " TOP_ROW=" + mTopRow
+            + " VIEW=" + getWidth() + "x" + getHeight());
+
+        lastWearRenderMode = mode;
+      }
+
+      if (circular) return;
+
       mRenderer.render(mEmulator, canvas, mTopRow, mSelY1, mSelY2, mSelX1, mSelX2);
 
       if (mIsSelectingText) {

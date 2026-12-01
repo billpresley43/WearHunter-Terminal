@@ -9,6 +9,10 @@
     android:name="android.software.leanback"
     android:required="false"/>
 
+  <uses-feature
+    android:name="android.hardware.type.watch"
+    android:required="true"/>
+
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -72,7 +76,7 @@
     <activity
       android:name=".ui.term.NeoTermRemoteInterface"
       android:configChanges="orientation|keyboardHidden"
-      android:exported="true"
+      android:exported="false"
       android:theme="@style/AppTheme"
       android:windowSoftInputMode="adjustResize|stateHidden">
       <intent-filter>
@@ -82,7 +86,7 @@
 
     <activity-alias
       android:name=".ui.term.TermHere"
-      android:exported="true"
+      android:exported="false"
       android:label="@string/term_here"
       android:targetActivity=".ui.term.NeoTermRemoteInterface">
       <intent-filter>
@@ -96,7 +100,7 @@
 
     <activity-alias
       android:name=".ui.term.UserScript"
-      android:exported="true"
+      android:exported="false"
       android:label="@string/user_script"
       android:targetActivity=".ui.term.NeoTermRemoteInterface">
       <intent-filter>
@@ -181,6 +185,7 @@
 
     <service
       android:name=".services.NeoTermService"
+      android:exported="false"
       android:enabled="true"/>
 
     <meta-data

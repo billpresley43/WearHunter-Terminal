@@ -113,6 +113,150 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
     bindService(serviceIntent, this, 0)
   }
 
+  private var wearKeyboardOverlay: android.widget.LinearLayout? = null
+
+  private var wearKeyboardPanel:
+    com.offsec.nhterm.ui.wear.WearKeyboardPanel? = null
+
+  private var wearInputPreview: android.widget.TextView? = null
+
+  private fun activeWearTerminal() =
+    (tabSwitcher.selectedTab as? TermTab)?.termData?.termView
+
+  private val wearPreviewRefresh = object : Runnable {
+    override fun run() {
+      val preview = wearInputPreview ?: return
+
+      if (wearKeyboardOverlay?.visibility != View.VISIBLE) return
+
+      val emulator = activeWearTerminal()
+        ?.getCurrentSession()
+        ?.getEmulator()
+
+      if (emulator == null) {
+        hideEmbeddedWearKeyboard()
+        return
+      }
+
+      val row = emulator.getCursorRow()
+
+      val line = if (emulator.mColumns > 0 &&
+        row >= 0 && row < emulator.mRows) {
+        emulator.getSelectedText(
+          0, row, emulator.mColumns - 1, row
+        )
+      } else {
+        ""
+      }
+
+      if (preview.text.toString() != line) {
+        preview.text = line
+      }
+
+      preview.postDelayed(this, 100L)
+    }
+  }
+
+  fun openEmbeddedWearKeyboardFromTap(
+    terminal: com.offsec.nhterm.frontend.session.view.TerminalView
+  ): Boolean {
+    if (!iswatch || activeWearTerminal() !== terminal) return false
+
+    if (wearKeyboardOverlay?.visibility != View.VISIBLE) {
+      showEmbeddedWearKeyboard()
+    }
+
+    return true
+  }
+
+  private fun showEmbeddedWearKeyboard() {
+    if (!iswatch || tabSwitcher.isSwitcherShown) return
+
+    val terminal = activeWearTerminal() ?: return
+
+    if (terminal.getCurrentSession()?.getEmulator() == null) return
+
+    if (wearKeyboardOverlay == null) {
+      val content = findViewById<android.widget.FrameLayout>(
+        android.R.id.content
+      )
+
+      val overlay = android.widget.LinearLayout(this)
+
+      overlay.orientation = android.widget.LinearLayout.VERTICAL
+      overlay.gravity = android.view.Gravity.BOTTOM
+      overlay.setBackgroundColor(android.graphics.Color.BLACK)
+      overlay.isClickable = true
+      overlay.isFocusable = false
+
+      val density = resources.displayMetrics.density
+      val margin = (28 * density).toInt()
+
+      val preview = android.widget.TextView(this)
+
+      preview.setTextColor(android.graphics.Color.rgb(224, 255, 235))
+      preview.setBackgroundColor(android.graphics.Color.rgb(32, 57, 45))
+      preview.typeface = android.graphics.Typeface.MONOSPACE
+      preview.textSize = 16f
+      preview.gravity = android.view.Gravity.CENTER_VERTICAL
+      preview.setSingleLine(true)
+      preview.ellipsize = android.text.TextUtils.TruncateAt.START
+      preview.isSaveEnabled = false
+      preview.isFocusable = false
+      preview.setPadding(8, 0, 8, 0)
+
+      val previewParams = android.widget.LinearLayout.LayoutParams(
+        -1, (40 * density).toInt()
+      )
+
+      previewParams.setMargins(margin, 0, margin, 0)
+      overlay.addView(preview, previewParams)
+
+      val host = com.offsec.nhterm.ui.wear.WearTerminalHost(
+        { activeWearTerminal() },
+        { hideEmbeddedWearKeyboard() }
+      )
+
+      val panel = com.offsec.nhterm.ui.wear.WearKeyboardPanel(
+        this, host
+      )
+
+      overlay.addView(
+        panel.createView(),
+        android.widget.LinearLayout.LayoutParams(-1, -2)
+      )
+
+      overlay.visibility = View.GONE
+
+      content.addView(
+        overlay,
+        android.widget.FrameLayout.LayoutParams(-1, -1)
+      )
+
+      wearKeyboardOverlay = overlay
+      wearKeyboardPanel = panel
+      wearInputPreview = preview
+    }
+
+    val imm = getSystemService(Context.INPUT_METHOD_SERVICE)
+      as InputMethodManager
+
+    imm.hideSoftInputFromWindow(terminal.windowToken, 0)
+
+    wearKeyboardPanel?.reset(false)
+
+    wearKeyboardOverlay?.visibility = View.VISIBLE
+
+    wearInputPreview?.removeCallbacks(wearPreviewRefresh)
+    wearInputPreview?.post(wearPreviewRefresh)
+  }
+
+  private fun hideEmbeddedWearKeyboard() {
+    wearInputPreview?.removeCallbacks(wearPreviewRefresh)
+    wearInputPreview?.text = ""
+    wearKeyboardOverlay?.visibility = View.GONE
+  }
+
   private fun toggleToolbar(toolbar: Toolbar?, visible: Boolean) {
     if (toolbar == null) {
       return
@@ -195,6 +339,7 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
   }
 
   override fun onPause() {
+    hideEmbeddedWearKeyboard()
     super.onPause()
     val tab = tabSwitcher.selectedTab as NeoTab?
     tab?.onPause()
@@ -834,6 +979,14 @@ class NeoTermActivity : AppCompatActivity(), ServiceConnection, SharedPreference
   @Suppress("unused", "UNUSED_PARAMETER")
   @Subscribe(threadMode = ThreadMode.MAIN)
   fun onToggleImeEvent(toggleImeEvent: ToggleImeEvent) {
+    if (iswatch) {
+      if (wearKeyboardOverlay?.visibility == View.VISIBLE) {
+        hideEmbeddedWearKeyboard()
+      } else {
+        showEmbeddedWearKeyboard()
+      }
+      return
+    }
     if (!tabSwitcher.isSwitcherShown) {
       val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
       if (iswatch) imm.showSoftInput(currentFocus, InputMethodManager.SHOW_FORCED);

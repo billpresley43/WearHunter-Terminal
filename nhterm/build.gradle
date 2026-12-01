@@ -6,16 +6,16 @@ android {
 
   defaultConfig {
     applicationId "com.offsec.nhterm"
-    minSdkVersion rootProject.ext.android.MIN_SDK_VERSION
+    minSdkVersion 28
     targetSdkVersion rootProject.ext.android.TARGET_SDK_VERSION
     versionCode rootProject.ext.versionCode
-    versionName rootProject.ext.versionName
+    versionName "0.1"
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     resourceConfigurations += ['zh-rCN', 'zh-rTW']
     externalNativeBuild {
       cmake {
         cppFlags "-std=c++11"
-        abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+        abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86'
       }
     }
     signingConfigs {
