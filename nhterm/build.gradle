@@ -8,8 +8,8 @@ android {
     applicationId "com.offsec.nhterm"
     minSdkVersion 28
     targetSdkVersion rootProject.ext.android.TARGET_SDK_VERSION
-    versionCode rootProject.ext.versionCode
-    versionName "0.1"
+    versionCode 2026120300
+    versionName "0.1.1"
     testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     resourceConfigurations += ['zh-rCN', 'zh-rTW']
     externalNativeBuild {

@@ -111,11 +111,10 @@ final class CircularTerminalRenderer {
             endRow--;
         }
 
-        int row = topRow;
-        int column = 0;
-        SourceRow current = inspectRow(emulator, row);
+        java.util.ArrayList<VisualSlot> slots =
+                new java.util.ArrayList<>();
 
-        for (float top = 0;
+        for (int top = 0;
                 top + rowHeight <= viewHeight;
                 top += rowHeight) {
 
@@ -130,11 +129,24 @@ final class CircularTerminalRenderer {
             int capacity = (int) Math.floor(
                     (right - left) / cellWidth);
 
-            if (capacity < 2) continue;
+            if (capacity >= 2) {
+                slots.add(new VisualSlot(
+                        top, bottom, left, capacity));
+            }
+        }
+
+        java.util.ArrayList<VisualSlice> slices =
+                new java.util.ArrayList<>();
+
+        int row = topRow;
+        int column = 0;
+        SourceRow current = inspectRow(emulator, row);
+
+        // Preserve the original forward layout when it fits.
+        for (VisualSlot slot : slots) {
 
             int used = Math.max(1, current.used);
-
-            int end = Math.min(used, column + capacity);
+            int end = Math.min(used, column + slot.capacity);
 
             while (end > column
                     && !current.boundaries[end]) {
@@ -143,33 +155,122 @@ final class CircularTerminalRenderer {
 
             if (end <= column) continue;
 
-            int saved = canvas.save();
-
-            canvas.clipRect(
-                    left, top,
-                    left + (end - column) * cellWidth,
-                    bottom);
-
-            canvas.translate(
-                    left - column * cellWidth, 0f);
-
-            renderer.renderSingleRow(
-                    emulator, canvas, row, bottom);
-
-            canvas.restoreToCount(saved);
+            slices.add(new VisualSlice(
+                    slot, row, column, end));
 
             column = end;
 
             if (column >= used) {
                 row++;
 
-                if (row >= endRow) return true;
+                if (row >= endRow) break;
 
                 current = inspectRow(emulator, row);
                 column = 0;
             }
         }
 
+        // Overflow while following live output:
+        // reserve visible space for the newest content first.
+        if (topRow == 0 && row < endRow) {
+
+            slices.clear();
+
+            row = endRow - 1;
+            current = inspectRow(emulator, row);
+            column = Math.max(1, current.used);
+
+            for (int i = slots.size() - 1; i >= 0; i--) {
+
+                VisualSlot slot = slots.get(i);
+
+                int start = Math.max(
+                        0, column - slot.capacity);
+
+                while (start < column
+                        && !current.boundaries[start]) {
+                    start++;
+                }
+
+                if (start >= column) continue;
+
+                slices.add(new VisualSlice(
+                        slot, row, start, column));
+
+                column = start;
+
+                if (column == 0) {
+                    row--;
+
+                    if (row < topRow) break;
+
+                    current = inspectRow(emulator, row);
+                    column = Math.max(1, current.used);
+                }
+            }
+
+            java.util.Collections.reverse(slices);
+        }
+
+        // Never draw outside the terminal viewport.
+        int viewportSave = canvas.save();
+        canvas.clipRect(0, 0, viewWidth, viewHeight);
+
+        for (VisualSlice slice : slices) {
+
+            VisualSlot slot = slice.slot;
+
+            int saved = canvas.save();
+
+            canvas.clipRect(
+                    slot.left, slot.top,
+                    slot.left
+                            + (slice.end - slice.start) * cellWidth,
+                    slot.bottom);
+
+            canvas.translate(
+                    slot.left - slice.start * cellWidth, 0f);
+
+            renderer.renderSingleRow(
+                    emulator, canvas, slice.row, slot.bottom);
+
+            canvas.restoreToCount(saved);
+        }
+
+        canvas.restoreToCount(viewportSave);
+
         return true;
+    }
+
+    private static final class VisualSlot {
+
+        final float top;
+        final float bottom;
+        final float left;
+        final int capacity;
+
+        VisualSlot(float top, float bottom,
+                   float left, int capacity) {
+            this.top = top;
+            this.bottom = bottom;
+            this.left = left;
+            this.capacity = capacity;
+        }
+    }
+
+    private static final class VisualSlice {
+
+        final VisualSlot slot;
+        final int row;
+        final int start;
+        final int end;
+
+        VisualSlice(VisualSlot slot, int row,
+                    int start, int end) {
+            this.slot = slot;
+            this.row = row;
+            this.start = start;
+            this.end = end;
+        }
     }
 }
